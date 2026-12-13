@@ -44,14 +44,14 @@ typedef struct
 } Repetition_tester;
 
 #define OS_TIMER_FREQ (uint64_t)1000000
-static inline uint64_t os_timer()
+static inline uint64_t os_timer_rep_tester()
 {
     struct timeval Value;
     gettimeofday(&Value, 0);
 
     return (OS_TIMER_FREQ*(uint64_t)Value.tv_sec) + (uint64_t)Value.tv_usec;
 }
-static inline uint64_t get_rdtsc()
+static inline uint64_t get_rdtsc_rep()
 {
     return __rdtsc();
 }
@@ -59,22 +59,22 @@ static inline uint64_t get_rdtscp(uint32_t* id)
 {
     return __rdtscp(id);
 }
-static uint64_t test_rdtsc_frequency(uint32_t milli_sec)
+static uint64_t test_rdtsc_frequency_rep(uint32_t milli_sec)
 {
     uint64_t waiting_time = milli_sec * (OS_TIMER_FREQ / 1000);
 
 
-    uint64_t os_start = os_timer();
-    uint64_t rdtsc_start = get_rdtsc();
+    uint64_t os_start = os_timer_rep_tester();
+    uint64_t rdtsc_start = get_rdtsc_rep();
     uint64_t os_end = 0;
     uint64_t os_elapsed = 0;
     while(os_elapsed < waiting_time)
     {
-        os_end = os_timer();
+        os_end = os_timer_rep_tester();
         os_elapsed = os_end - os_start;
     }
 
-    uint64_t rdtsc_end = get_rdtsc();
+    uint64_t rdtsc_end = get_rdtsc_rep();
 
     uint64_t rdtsc_freq;
     if(os_elapsed)
@@ -85,12 +85,12 @@ static uint64_t test_rdtsc_frequency(uint32_t milli_sec)
 }
 #define TEST_FILE        (1 << 0)
 #define TEST_PAGE_FAULTS (1 << 1)
-#define TEST_SELF_BUFFER (1 << 2) // will alway set GB
+#define TEST_SELF_BUFFER (1 << 2) // will always set GB
 
 Repetition_tester repetition_tester_init(const char* file_path, const uint64_t flags, const uint8_t time_trying)
 {
     Repetition_tester tester = {0};
-    tester.rdtsc_freq        = test_rdtsc_frequency(1000);
+    tester.rdtsc_freq        = test_rdtsc_frequency_rep(1000);
     tester.flags             = flags;
     tester.trying_time       = time_trying;
     if (flags & TEST_FILE)
@@ -184,7 +184,7 @@ void while_testing(Repetition_tester* tester, const uint64_t rdtsc_test_ticks, c
             return;
         }
 
-        if (bytes_read != tester->bytes_expected && tester->flags & TEST_FILE)
+        if (tester->flags & TEST_FILE && bytes_read != tester->bytes_expected)
         {
             printf("ERROR: incorrect bytes read, bytes_read: %lu - bytes_expected: %lu\n", bytes_read, tester->bytes_expected);
             tester->state = TESTER_ERROR;
@@ -218,9 +218,9 @@ void while_testing(Repetition_tester* tester, const uint64_t rdtsc_test_ticks, c
             tester->rdtsc_elapsed    = 0; //reset the timer
 
             float bandwidth = ((float)bytes_read / (1024*1024*1024))/ ((float)tester->results.min / tester->rdtsc_freq);
-            printf("\r\t%s, min: %lu - ~%0.4fsec %0.4fGb/s, %s", tester->test_string, tester->results.min, (float)tester->results.min / tester->rdtsc_freq, bandwidth,  tester->flags & TEST_PAGE_FAULTS ? "page_faults: " : "");
+            printf("\r\t%s, min: %lu - ~%0.4fsec %0.4fGb/s%s", tester->test_string, tester->results.min, (float)tester->results.min / tester->rdtsc_freq, bandwidth,  tester->flags & TEST_PAGE_FAULTS ? ", page_faults: " : "    ");
             if (tester->flags & TEST_PAGE_FAULTS)
-                printf("%u, maj: %u", run_faults, run_majflt);
+                printf("%u        ", run_faults);
             fflush(stdout);
         }
         if (rdtsc_test_ticks > results->max)
@@ -255,7 +255,7 @@ void print_results(Repetition_tester* tester)
     printf("\n\t\tmax: %lu - ~%0.4fsec", tester->results.max, (float)tester->results.max / tester->rdtsc_freq);
     if (tester->flags & TEST_PAGE_FAULTS)
         printf(", page_faults: %lu, maj: %lu", tester->results.page_faults_max, tester->results.majflt_max);
-    printf("\n\t\t\ttotal: %lu, count: %lu, avg: %.4lf, size: %lu",tester->results.total, tester->results.count, (double)tester->results.total / tester->results.count, tester->bytes_expected);
+    // printf("\n\t\t\ttotal: %lu, count: %lu, avg: %.4lf, size: %lu",tester->results.total, tester->results.count, (double)tester->results.total / tester->results.count, tester->bytes_expected);
     if (tester->flags & TEST_PAGE_FAULTS)
         printf("\n\t\t\tpage_faults total: %lu, maj: %lu", tester->results.page_faults_total, tester->results.majflt_total);
     if (tester->not_same_core)

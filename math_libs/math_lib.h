@@ -67,7 +67,7 @@ typedef struct
 
 /* Testing Harnes for own library */
 
-#define TOLLERANCE 0.000000000000001f
+#define TOLLERANCE 0.00000000000000001f
 static inline b8 almost_equal(f64 a, f64 b)
 {
     return b >= (a - TOLLERANCE) && b <= (a + TOLLERANCE);
@@ -461,10 +461,17 @@ f64 sin_fma_lookup_6(const f64 x)
     return result *x;
 }
 
-
 f64 sin_fma_lookup_9(const f64 x)
 {
-    const f64 x2 = x*x;
+    f64 half_pi = M_PI /2;
+    f64 abs_x   = fabs(x);
+    f64 cal_x   = (abs_x > half_pi)
+                  ? M_PI - abs_x
+                  : abs_x;
+
+
+    const f64 x2 = cal_x*cal_x;
+
     f64 result = 0x1.883c1c5deffbep-49;
 
     result = fma(result, x2, -0x1.ae43dc9bf8ba7p-41);
@@ -475,7 +482,11 @@ f64 sin_fma_lookup_9(const f64 x)
     result = fma(result, x2, 0x1.11111111110c9p-7);
     result = fma(result, x2, -0x1.5555555555555p-3);
     result = fma(result, x2, 0x1p0);
-    return result *x;
+    result *=cal_x;
+
+    return (x > 0)
+           ? result
+           : -result;
 }
 
 f64 sin_fma_lookup_11(const f64 x)
@@ -495,6 +506,37 @@ f64 sin_fma_lookup_11(const f64 x)
     result = fma(result, x2, 0x1p0);
     return result *x;
 }
+
+f64 SinCE(f64 OrigX)
+{
+    f64 HalfPi = M_PI/2;
+    f64 PosX = fabs(OrigX);
+    f64 X = (PosX > HalfPi) ? (M_PI - PosX) : PosX;
+
+    f64 X2 = X*X;
+
+    f64 R = 0x1.883c1c5deffbep-49;
+    R = fma(R, X2, -0x1.ae43dc9bf8ba7p-41);
+    R = fma(R, X2, 0x1.6123ce513b09fp-33);
+    R = fma(R, X2, -0x1.ae6454d960ac4p-26);
+    R = fma(R, X2, 0x1.71de3a52aab96p-19);
+    R = fma(R, X2, -0x1.a01a01a014eb6p-13);
+    R = fma(R, X2, 0x1.11111111110c9p-7);
+    R = fma(R, X2, -0x1.5555555555555p-3);
+    R = fma(R, X2, 0x1p0);
+    R *= X;
+
+    f64 Result = (OrigX < 0) ? -R : R;
+
+    return Result;
+}
+
+f64 CosCE(f64 X)
+{
+    f64 Result = SinCE(X + M_PI/2.0);
+    return Result;
+}
+
 f64 cos_fma_sin6(const f64 input)
 {
     return sin_fma_lookup_6(input + M_PI*0.5);

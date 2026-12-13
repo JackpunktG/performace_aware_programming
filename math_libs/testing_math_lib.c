@@ -3,12 +3,9 @@ Funtions tests[] =
 {
     {sqrt_ce, Sqrt, "Intrinsic sqrt"},
     {sqrt_ce_compact, Sqrt, "compact"},
-    {sin_fma_lookup_6, Sin, "hadwritten sin - 6 coefficient"},
-    {cos_fma_sin6, Cos, "offseting sin_lookup_6"},
-    {sin_fma_lookup_9, Sin, "hadwritten sin - 9 coefficient"},
-    {cos_fma_sin9, Cos, "offseting sin_lookup_9"},
-    {sin_fma_lookup_11, Sin, "hadwritten sin - 11 coefficient"},
-    {cos_fma_sin11, Cos, "offseting sin_lookup_11"},
+    {SinCE, Sin, "sine"},
+    {CosCE, Cos, "cos"},
+    {sin_fma_lookup_9, Sin, "mine"},
     {arcsine_handwritten, Asin, "hadwritten arc - 13 coefficient"},
 };
 

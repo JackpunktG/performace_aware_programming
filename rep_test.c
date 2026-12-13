@@ -135,87 +135,149 @@ void* read_buffer(void* args)
 }
 
 
+#define MaxIDX 16384
 int main(int argc, const char* argv[])
 {
     if (argc < 2)
         printf("WARNING: No args. Usage: [*testfile] (if applicable)\n");
 
+    srand(time(NULL));
 
-    Repetition_tester tester = repetition_tester_init(argv[1], TEST_FILE | TEST_PAGE_FAULTS, 5);
-    printf("expected bytes: %lu\n", tester.bytes_expected);
+    const int start_count = atoi(argv[1]);
+    printf("%d\n", start_count);
+    int arr_hit[MaxIDX];
+    for (int i = 0; i < MaxIDX; ++i)
+        arr_hit[i] = rand() % MaxIDX;
 
-    uint8_t* buffer = mmap(NULL, tester.bytes_expected, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, 0, 0);
-    read(tester.fd, buffer, tester.bytes_expected);
-    uint64_t truth = 0;
-    for (uint64_t index = 0; index < tester.bytes_expected; ++index)
-    {
-        truth += buffer[index];
-    }
-
-    printf("truth: %lu\n", truth);
-    munmap(buffer, tester.bytes_expected);
-
-    lseek(tester.fd, 0, SEEK_SET);
-
-
+    Repetition_tester tester = repetition_tester_init(NULL, 0, 5);
 
     uint32_t cpu_1;
     uint32_t cpu_2;
 
-
-    float gbs[array_count(tests)] = {0};
-
-    for (uint32_t i = 0; i < array_count(tests); ++i)
+    test_begin(&tester, "+ und %");
+    while(tester.state == TESTER_TESTING)
     {
-        test_begin(&tester, tests[i].name);
-        while(tester.state == TESTER_TESTING)
+        const uint64_t start = get_rdtscp(&cpu_1);
+        for (int i = 0; i < MaxIDX; ++i)
         {
-            const uint64_t start = get_rdtscp(&cpu_1);
-            uint8_t* bufferA = mmap(NULL, tests[i].size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, 0, 0);
-            uint8_t* bufferB = mmap(NULL, tests[i].size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, 0, 0);
-            uint64_t bytes_read = 0;
-            uint64_t sum = 0;
-
-            pthread_t thread1;
-            pthread_mutex_t mutex;
-            uint8_t bufferA_state = 0;
-            uint8_t bufferB_state = 0;
-            uint8_t finished = 0;
-            Thread_Info info = {bufferA, bufferB, tester.fd, i, tester.bytes_expected, &bufferA_state, &bufferB_state, &finished, &mutex};
-            pthread_create(&thread1, NULL, read_buffer, &info);
-            pthread_detach(thread1);
-
-            while (!finished)
-            {
-                if (bufferA_state)
-                {
-                    sum += simulate_work(bufferA, i);
-                    bufferA_state = BUFFER_CALCULATED;
-
-                }
-
-                if (bufferB_state)
-                {
-                    sum += simulate_work(bufferB, i);
-                    bufferB_state = BUFFER_CALCULATED;
-                }
-            }
-            printf("sum: %lu\n", sum);
-            const uint64_t end = get_rdtscp(&cpu_2);
-            //assert(sum == truth);
-            while_testing(&tester, end - start, tester.bytes_expected, cpu_2 == cpu_1);
-            munmap(bufferA, tests[i].size);
-            munmap(bufferB, tests[i].size);
+            int s = start_count;
+            while (s != arr_hit[i])
+                s = (s +1) % MaxIDX;
         }
-        gbs[i] = ((float)tester.bytes_expected / (1024*1024*1024))/ ((float)tester.results.min / tester.rdtsc_freq);
-
-        print_results(&tester);
+        const uint64_t end = get_rdtscp(&cpu_2);
+        while_testing(&tester, end - start, tester.bytes_expected, cpu_2 == cpu_1);
     }
 
-    printf("\n\nchuck size,gbs\n");
-    for (uint64_t i = 0; i < array_count(tests); ++i)
-        printf("%s,%0.4f\n", tests[i].name, gbs[i]);
+    print_results(&tester);
 
+    test_begin(&tester, "++ cmp then = 0");
+    while(tester.state == TESTER_TESTING)
+    {
+        const uint64_t start = get_rdtscp(&cpu_1);
+        for (int i = 0; i < MaxIDX; ++i)
+        {
+            int s = start_count;
+            while (s != arr_hit[i])
+                if (++s == MaxIDX)
+                    s ^= s;
+        }
+        const uint64_t end = get_rdtscp(&cpu_2);
+        while_testing(&tester, end - start, tester.bytes_expected, cpu_2 == cpu_1);
+    }
+
+    print_results(&tester);
+    test_begin(&tester, "+  then & (max -1) only works one pow2");
+    while(tester.state == TESTER_TESTING)
+    {
+        const uint64_t start = get_rdtscp(&cpu_1);
+        for (int i = 0; i < MaxIDX; ++i)
+        {
+            int s = start_count;
+            while (s != arr_hit[i])
+                s = (s +1) & (MaxIDX -1);
+
+        }
+        const uint64_t end = get_rdtscp(&cpu_2);
+        while_testing(&tester, end - start, tester.bytes_expected, cpu_2 == cpu_1);
+    }
+
+    print_results(&tester);
+
+    // Repetition_tester tester = repetition_tester_init(argv[1], TEST_FILE | TEST_PAGE_FAULTS, 5);
+    // printf("expected bytes: %lu\n", tester.bytes_expected);
+    //
+    // uint8_t* buffer = mmap(NULL, tester.bytes_expected, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, 0, 0);
+    // read(tester.fd, buffer, tester.bytes_expected);
+    // uint64_t truth = 0;
+    // for (uint64_t index = 0; index < tester.bytes_expected; ++index)
+    // {
+    //     truth += buffer[index];
+    // }
+    //
+    // printf("truth: %lu\n", truth);
+    // munmap(buffer, tester.bytes_expected);
+    //
+    // lseek(tester.fd, 0, SEEK_SET);
+    //
+    //
+    //
+    // uint32_t cpu_1;
+    // uint32_t cpu_2;
+    //
+    //
+    // float gbs[array_count(tests)] = {0};
+    //
+    // for (uint32_t i = 0; i < array_count(tests); ++i)
+    // {
+    //     test_begin(&tester, tests[i].name);
+    //     while(tester.state == TESTER_TESTING)
+    //     {
+    //         const uint64_t start = get_rdtscp(&cpu_1);
+    //         uint8_t* bufferA = mmap(NULL, tests[i].size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, 0, 0);
+    //         uint8_t* bufferB = mmap(NULL, tests[i].size, PROT_READ | PROT_WRITE, MAP_PRIVATE | MAP_ANONYMOUS, 0, 0);
+    //         uint64_t bytes_read = 0;
+    //         uint64_t sum = 0;
+    //
+    //         pthread_t thread1;
+    //         pthread_mutex_t mutex;
+    //         uint8_t bufferA_state = 0;
+    //         uint8_t bufferB_state = 0;
+    //         uint8_t finished = 0;
+    //         Thread_Info info = {bufferA, bufferB, tester.fd, i, tester.bytes_expected, &bufferA_state, &bufferB_state, &finished, &mutex};
+    //         pthread_create(&thread1, NULL, read_buffer, &info);
+    //         pthread_detach(thread1);
+    //
+    //         while (!finished)
+    //         {
+    //             if (bufferA_state)
+    //             {
+    //                 sum += simulate_work(bufferA, i);
+    //                 bufferA_state = BUFFER_CALCULATED;
+    //
+    //             }
+    //
+    //             if (bufferB_state)
+    //             {
+    //                 sum += simulate_work(bufferB, i);
+    //                 bufferB_state = BUFFER_CALCULATED;
+    //             }
+    //         }
+    //         printf("sum: %lu\n", sum);
+    //         const uint64_t end = get_rdtscp(&cpu_2);
+    //         //assert(sum == truth);
+    //         while_testing(&tester, end - start, tester.bytes_expected, cpu_2 == cpu_1);
+    //         munmap(bufferA, tests[i].size);
+    //         munmap(bufferB, tests[i].size);
+    //     }
+    //     gbs[i] = ((float)tester.bytes_expected / (1024*1024*1024))/ ((float)tester.results.min / tester.rdtsc_freq);
+    //
+    //     print_results(&tester);
+    // }
+    //
+    // printf("\n\nchuck size,gbs\n");
+    // for (uint64_t i = 0; i < array_count(tests); ++i)
+    //     printf("%s,%0.4f\n", tests[i].name, gbs[i]);
+    //
 
     repetition_tester_close(&tester);
 

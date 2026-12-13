@@ -1,5 +1,5 @@
 /* =======================================================================
-   Following along with cassy Muratori performace awareness programming course,
+   Following along with cassy Muratori performance awareness programming course,
    a header lib for helper functions.
     ======================================================================== */
 #ifndef PERFORMACE_AWARE_PROGRAMMING_HELPER_H
@@ -15,6 +15,10 @@
 #else
 #define DEBUG_PRINT(print)
 #endif
+
+#include <sys/mman.h>
+#define REQUEST_MEMORY(size) mmap(NULL, size, PROT_READ | PROT_WRITE, MAP_ANONYMOUS | MAP_PRIVATE, -1, 0)
+#define FREE_MEMORY(ptr, size) munmap(ptr, size)
 
 #define array_count(arr) (sizeof(arr) / sizeof(arr[0]))
 
@@ -84,7 +88,7 @@ static inline uint64_t get_page_faults()
     ======================================================================== */
 #define ARENA_BLOCK_SIZE  (1024 * 1024)   //size of block currently 1MB
 
-/* Dynamic size Arena Block Allocation */ //if over the defualt size will make a block for that size
+/* Dynamic size Arena Block Allocation */ //if over the default size will make a block for that size
 typedef struct Arena_Block
 {
     uint8_t* memory;            //raw memory -> 1 per byte
@@ -104,12 +108,12 @@ typedef struct
 } Arena;
 /* Initaialize the arena with a default block size and alignment, returns NULL if failed to initialize */
 Arena* arena_init(size_t defualt_block_size, size_t alignment);
-/* Destroy the arena and free all associated memory */
+/* Destroy the arena and FREE_MEMORY all associated memory */
 void arena_destroy(Arena* arena);
 /* Allocates memory from the arena. Returns NULL if allocation fails. The out_size_alloc sends back total allocated space, can be NULL if not needed.*/
 void* arena_alloc(Arena* arena, size_t size, size_t* out_size_alloc);
 void arena_reset(Arena* arena); //just restting all the allocated counters to zero and ptr to the start for the blocks
-//to realloc, old_size is needed to add back to free list properly
+//to realloc, old_size is needed to add back to FREE_MEMORY list properly
 void* arena_realloc(Arena* arena, void* old_ptr, size_t new_size, size_t* out_size_alloc);
 
 
@@ -130,7 +134,7 @@ typedef struct
     uint8_t* data;
 } String;
 
-#define STR(litteral) (String){sizeof(litteral) -1, (uint8_t*)(litteral)}
+#define STR(literal) (String){sizeof(literal) -1, (uint8_t*)(literal)}
 #define STRLEN(String) (String->count)
 
 static inline bool are_equal(String* a, String* b);
@@ -138,7 +142,7 @@ static inline bool in_bounds(String* a, uint64_t index);
 static inline void string_print(String* string);
 static inline void string_println(String* string);
 static inline String* string_init(uint64_t count, Arena* arena);
-//assumes malloc creation
+//assumes REQUEST_MEMORY creation
 static inline void string_destroy(String* string);
 static String* read_entire_file(char* file_name, Arena* arena);
 
@@ -566,17 +570,17 @@ static Arena_Block* arena_add_block(Arena *arena, size_t minimumSize)
     size_t block_size = minimumSize > arena->defualt_block_size ? minimumSize : arena->defualt_block_size;
 
     // allocate block struct
-    Arena_Block* block = (Arena_Block*)malloc(sizeof(Arena_Block));
+    Arena_Block* block = (Arena_Block*)REQUEST_MEMORY(sizeof(Arena_Block));
     if(!block)
     {
         printf("ERROR - could not allocate block struct\n");
         return NULL;
     }
     // allocating the actual memory
-    block->memory = (uint8_t*)malloc(block_size);
+    block->memory = (uint8_t*)REQUEST_MEMORY(block_size);
     if(!block->memory)
     {
-        free(block);
+        FREE_MEMORY(block, sizeof(Arena_Block));
         printf("ERROR - could not allocate block memory\n");
         return NULL;
     }
@@ -597,7 +601,7 @@ static Arena_Block* arena_add_block(Arena *arena, size_t minimumSize)
     return block;
 }
 
-//alows for different alignment
+//allows for different alignment
 static size_t align_to(size_t size, size_t alignment)
 {
     return (size + (alignment -1)) & ~(alignment -1);
@@ -614,16 +618,16 @@ Arena* arena_init(size_t block_size, size_t alignment)
 
     if (block_size != align_to(block_size, alignment))
     {
-        printf("WARNING - Mismatch with defualt Block Size and alignment\n");
+        printf("WARNING - Mismatch with default Block Size and alignment\n");
         block_size = align_to(block_size, alignment);
         printf("New defualt_block_size based on your alignment: %lu\n", block_size);
     }
 
     //Init arena controller struct
-    Arena* arena = (Arena*)malloc(sizeof(Arena));
+    Arena* arena = (Arena*)REQUEST_MEMORY(sizeof(Arena));
     if (!arena)
     {
-        printf("ERROR - arena_init malloc failed\n");
+        printf("ERROR - arena_init REQUEST_MEMORY failed\n");
         return NULL;
     }
 
@@ -638,7 +642,7 @@ Arena* arena_init(size_t block_size, size_t alignment)
     // Create first block
     if(!arena_add_block(arena, block_size))
     {
-        free(arena);
+        FREE_MEMORY(arena, sizeof(Arena));
         printf("ERROR - Failed to create first block");
         return NULL;
     }
@@ -656,7 +660,7 @@ void* arena_alloc(Arena* arena, size_t size, size_t* size_alloc)
         return NULL;
     }
 
-    //align size to next mulitiple of 8 bytes
+    //align size to next multiple of 8 bytes
     size = align_to(size, arena->alignment);
 
     //check if current block has enough space
@@ -706,7 +710,7 @@ void* arena_realloc(Arena* arena, void* old_ptr, size_t new_size, size_t* out_si
 {
     if (!arena || !old_ptr || !new_size)
     {
-        printf("ERROR - paramater are NULL\n");
+        printf("ERROR - parameter are NULL\n");
         return NULL;
     }
 
@@ -734,17 +738,17 @@ void arena_destroy(Arena* arena)
         printf("ERROR - arena is already NULL before the destroy\n");
         return;
     }
-    //free all blocks
+    //FREE_MEMORY all blocks
     Arena_Block* block = arena->first;
     while(block)
     {
         Arena_Block* next = block->next;
-        free(block->memory);
-        free(block);
+        FREE_MEMORY(block->memory, block->size);
+        FREE_MEMORY(block, sizeof(Arena_Block));
         block = next;
     }
 
-    free(arena);
+    FREE_MEMORY(arena, sizeof(Arena));
 }
 
 void print_binary_32(const uint32_t var_32, uint8_t new_line)
@@ -813,8 +817,8 @@ static inline String* string_init(uint64_t count, Arena* arena)
     }
     else
     {
-        s = (String*)malloc(sizeof(String));
-        s->data = (uint8_t*)malloc((sizeof(uint8_t) *count));
+        s = (String*)REQUEST_MEMORY(sizeof(String));
+        s->data = (uint8_t*)REQUEST_MEMORY((sizeof(uint8_t) *count));
     }
 
     s->count = count;
@@ -824,8 +828,8 @@ static inline String* string_init(uint64_t count, Arena* arena)
 
 static inline void string_destroy(String* string)
 {
-    free(string->data);
-    free(string);
+    FREE_MEMORY(string->data, string->count);
+    FREE_MEMORY(string, sizeof(String));
     string = NULL;
 }
 
@@ -882,6 +886,362 @@ static inline double squared(double x)
 {
     return x * x;
 }
+typedef uint64_t u64;
+typedef uint32_t u32;
+typedef uint16_t u16;
+typedef uint8_t  u8;
+
+typedef int64_t i64;
+typedef int32_t i32;
+typedef int16_t i16;
+typedef int8_t  i8;
+
+typedef float  f32;
+typedef double f64;
+
+typedef uint8_t b8;
+
+
+#define array_count(arr) (sizeof(arr) / sizeof(arr[0]))
+
+f64 sqrt_ce(const f64 input)
+{
+    __m128d x = _mm_set_sd(input);
+    x =_mm_sqrt_pd(x);
+
+    return _mm_cvtsd_f64(x);
+}
+
+f64 our_sin(const f64 x)
+{
+    f64 half_pi = M_PI /2;
+    f64 abs_x   = fabs(x);
+    f64 cal_x   = (abs_x > half_pi)
+                  ? M_PI - abs_x
+                  : abs_x;
+
+
+    const f64 x2 = cal_x*cal_x;
+
+    f64 result = 0x1.883c1c5deffbep-49;
+
+    result = fma(result, x2, -0x1.ae43dc9bf8ba7p-41);
+    result = fma(result, x2, 0x1.6123ce513b09fp-33);
+    result = fma(result, x2, -0x1.ae6454d960ac4p-26);
+    result = fma(result, x2, 0x1.71de3a52aab96p-19);
+    result = fma(result, x2,-0x1.a01a01a014eb6p-13);
+    result = fma(result, x2, 0x1.11111111110c9p-7);
+    result = fma(result, x2, -0x1.5555555555555p-3);
+    result = fma(result, x2, 0x1p0);
+    result *=cal_x;
+
+    return (x > 0)
+           ? result
+           : -result;
+}
+
+f64 our_cos(const f64 x)
+{
+    return our_sin(x + M_PI*0.5f);
+}
+
+f64 our_asin(f64 x)
+{
+    b8 over = false;
+    if (x >= 0.7071067811865475244008443621048490392848359376884740365883f)
+    {
+        x = sqrt_ce(1-(x*x));
+        over = true;
+    }
+
+    const f64 x2 = x*x;
+
+    f64 res =0x1.dfc53682725cap-1;
+
+    res = fma(res, x2, -0x1.bec6daf74ed61p1);
+    res = fma(res, x2, 0x1.8bf4dadaf548cp2);
+    res = fma(res, x2, -0x1.b06f523e74f33p2);
+    res = fma(res, x2, 0x1.4537ddde2d76dp2);
+    res = fma(res, x2, -0x1.6067d334b4792p1);
+    res = fma(res, x2, 0x1.1fb54da575b22p0);
+    res = fma(res, x2, -0x1.57380bcd2890ep-2);
+    res = fma(res, x2, 0x1.69b370aad086ep-4);
+    res = fma(res, x2, -0x1.21438ccc95d62p-8);
+    res = fma(res, x2, 0x1.b8a33b8e380efp-7);
+    res = fma(res, x2, 0x1.c37061f4e5f55p-7);
+    res = fma(res, x2, 0x1.1c875d6c5323dp-6);
+    res = fma(res, x2, 0x1.6e88ce94d1149p-6);
+    res = fma(res, x2, 0x1.f1c73443a02f5p-6);
+    res = fma(res, x2, 0x1.6db6db3184756p-5);
+    res = fma(res, x2, 0x1.3333333380df2p-4);
+    res = fma(res, x2, 0x1.555555555531ep-3);
+    res = fma(res, x2, 0x1p0);
+
+    res *= x;
+
+    if (over)
+        return M_PI/2 - res;
+    else
+        return res;
+}
+
+double haversine_distance_our_math(double x1, double y1, double x2, double y2)
+{
+    // latitudes to radians
+    double lat1r = deg2rad(x1);
+    double lat2r = deg2rad(x2);
+
+    // Calculate the difference in latitudes and longitudes converted to radians
+    double dLat = deg2rad(x2 - x1);
+    double dLon = deg2rad(y2 - y1);
+
+    // Apply the Haversine formula
+    double a = squared(our_sin(dLat / 2))
+               + our_cos(lat1r)
+               * our_cos(lat2r)
+               * squared(our_sin(dLon / 2));
+    double c = 2 * our_asin(sqrt_ce(a));
+    double distance = EARTH_RADIUS_KM * c;
+
+    return distance;
+}
+
+double our_haversine_standard(double* points, uint64_t count)
+{
+    double distance = 0;
+    for(uint64_t i = 0; i < count *4; i +=4)
+    {
+        double lat1r = deg2rad(points[i]);
+        double lat2r = deg2rad(points[i+2]);
+
+        double dLat = deg2rad(points[i+2] - points[i]);
+        double dLon = deg2rad(points[i+3] - points[i+1]);
+
+        double a = squared(our_sin(dLat / 2))
+                   + our_cos(lat1r)
+                   * our_cos(lat2r)
+                   * squared(our_sin(dLon / 2));
+        double c = 2 * our_asin(sqrt_ce(a));
+        distance += (EARTH_RADIUS_KM * c);
+    }
+
+    return distance / count;
+}
+
+f64 our_haversine_A(f64* points, uint64_t count)
+{
+    f64 distance = 0;
+    for(uint64_t i = 0; i < count <<2; i +=4)
+    {
+        f64 x1 = points[i];
+        f64 y1 = points[i +1];
+        f64 x2 = points[i +2];
+        f64 y2 = points[i +3];
+
+        const f64 rad = M_PI / 180;
+        f64 lat1r = rad * x1;
+        f64 lat2r = rad * x2;
+
+        f64 dLat = (x2 - x1) * rad;
+        f64 dLon = (y2 - y1) * rad;
+
+
+        const f64 half_pi = M_PI/2.0;
+        f64 s0 = our_sin(dLat/2.0);
+        f64 s1 = our_sin(lat1r + half_pi); // cos(lat1r)
+        f64 s2 = our_sin(lat2r + half_pi); // cos(lat2r)
+        f64 s3 = our_sin(dLon/2.0);
+
+        f64 a = s0*s0 + s1*s2*s3*s3;
+
+        f64 sqrtA = sqrt_ce(a);
+
+
+        // asin
+        b8 over = false;
+        if (sqrtA >= 0.7071067811865475244008443621048490392848359376884740365883f)
+        {
+            sqrtA = sqrt_ce(1-(sqrtA*sqrtA));
+            over = true;
+        }
+
+        const f64 x_sqr = sqrtA*sqrtA;
+
+        f64 res =0x1.dfc53682725cap-1;
+        res = fma(res, x_sqr, -0x1.bec6daf74ed61p1);
+        res = fma(res, x_sqr, 0x1.8bf4dadaf548cp2);
+        res = fma(res, x_sqr, -0x1.b06f523e74f33p2);
+        res = fma(res, x_sqr, 0x1.4537ddde2d76dp2);
+        res = fma(res, x_sqr, -0x1.6067d334b4792p1);
+        res = fma(res, x_sqr, 0x1.1fb54da575b22p0);
+        res = fma(res, x_sqr, -0x1.57380bcd2890ep-2);
+        res = fma(res, x_sqr, 0x1.69b370aad086ep-4);
+        res = fma(res, x_sqr, -0x1.21438ccc95d62p-8);
+        res = fma(res, x_sqr, 0x1.b8a33b8e380efp-7);
+        res = fma(res, x_sqr, 0x1.c37061f4e5f55p-7);
+        res = fma(res, x_sqr, 0x1.1c875d6c5323dp-6);
+        res = fma(res, x_sqr, 0x1.6e88ce94d1149p-6);
+        res = fma(res, x_sqr, 0x1.f1c73443a02f5p-6);
+        res = fma(res, x_sqr, 0x1.6db6db3184756p-5);
+        res = fma(res, x_sqr, 0x1.3333333380df2p-4);
+        res = fma(res, x_sqr, 0x1.555555555531ep-3);
+        res = fma(res, x_sqr, 0x1p0);
+
+        res *= sqrtA;
+
+        if (over)
+            res = half_pi - res;
+
+        res *= 2;
+
+        distance += (EARTH_RADIUS_KM * res);
+    }
+
+    return distance / count;
+}
+f64 our_haversine_B(f64* points, uint64_t count)
+{
+    f64 distance = 0;
+    for(uint64_t i = 0; i < count <<2; i+=4)
+    {
+        f64 x1 = points[i];
+        f64 y1 = points[i +1];
+        f64 x2 = points[i +2];
+        f64 y2 = points[i +3];
+
+        const f64 rad = M_PI/180;
+        const f64 half_pi = M_PI/2;
+
+
+        f64 dLon = (y2 - y1) * rad;
+        f64 s3 = our_sin(dLon/2.0);
+
+        f64 s2 = our_sin(fma(x2, rad, half_pi)); // cos(lat2r)
+
+        f64 dLat = (x2 - x1) * rad;
+        f64 s0 = our_sin(dLat/2.0);
+
+        f64 s1 = our_sin(fma(x1, rad, half_pi)); // cos(lat1r)
+
+        f64 a = s0*s0 + s1*s2*s3*s3;
+
+        f64 sqrtA = sqrt_ce(a);
+
+
+        // asin
+        b8 over = false;
+        if (sqrtA >= 0.7071067811865475244008443621048490392848359376884740365883f)
+        {
+            sqrtA = sqrt_ce(1-(sqrtA*sqrtA));
+            over = true;
+        }
+
+        const f64 x_sqr = sqrtA*sqrtA;
+
+        f64 res =0x1.dfc53682725cap-1;
+        res = fma(res, x_sqr, -0x1.bec6daf74ed61p1);
+        res = fma(res, x_sqr, 0x1.8bf4dadaf548cp2);
+        res = fma(res, x_sqr, -0x1.b06f523e74f33p2);
+        res = fma(res, x_sqr, 0x1.4537ddde2d76dp2);
+        res = fma(res, x_sqr, -0x1.6067d334b4792p1);
+        res = fma(res, x_sqr, 0x1.1fb54da575b22p0);
+        res = fma(res, x_sqr, -0x1.57380bcd2890ep-2);
+        res = fma(res, x_sqr, 0x1.69b370aad086ep-4);
+        res = fma(res, x_sqr, -0x1.21438ccc95d62p-8);
+        res = fma(res, x_sqr, 0x1.b8a33b8e380efp-7);
+        res = fma(res, x_sqr, 0x1.c37061f4e5f55p-7);
+        res = fma(res, x_sqr, 0x1.1c875d6c5323dp-6);
+        res = fma(res, x_sqr, 0x1.6e88ce94d1149p-6);
+        res = fma(res, x_sqr, 0x1.f1c73443a02f5p-6);
+        res = fma(res, x_sqr, 0x1.6db6db3184756p-5);
+        res = fma(res, x_sqr, 0x1.3333333380df2p-4);
+        res = fma(res, x_sqr, 0x1.555555555531ep-3);
+        res = fma(res, x_sqr, 0x1p0);
+
+        res *= sqrtA;
+
+        if (over)
+            res = half_pi - res;
+
+        res *= 2;
+
+        distance += (EARTH_RADIUS_KM * res);
+    }
+
+    return distance / count;
+}
+
+f64 our_haversine_C(f64* points, uint64_t count)
+{
+    f64 distance = 0;
+    const f64 sum_coef = (2*EARTH_RADIUS_KM) / (f64)count;
+    for(uint64_t i = 0; i < count <<2; i+=4)
+    {
+        f64 x1 = points[i];
+        f64 y1 = points[i +1];
+        f64 x2 = points[i +2];
+        f64 y2 = points[i +3];
+
+        const f64 rad = M_PI / 180;
+        f64 lat1r = rad * x1;
+        f64 lat2r = rad * x2;
+
+        f64 dLat = (x2 - x1) * rad;
+        f64 dLon = (y2 - y1) * rad;
+
+
+        const f64 half_pi = M_PI/2.0;
+        f64 s0 = our_sin(dLat/2.0);
+        f64 s1 = our_sin(lat1r + half_pi); // cos(lat1r)
+        f64 s2 = our_sin(lat2r + half_pi); // cos(lat2r)
+        f64 s3 = our_sin(dLon/2.0);
+
+        f64 a = s0*s0 + s1*s2*s3*s3;
+
+        f64 sqrtA = sqrt_ce(a);
+
+
+        // asin
+        b8 over = false;
+        if (sqrtA >= 0.7071067811865475244008443621048490392848359376884740365883f)
+        {
+            sqrtA = sqrt_ce(1-(sqrtA*sqrtA));
+            over = true;
+        }
+
+        const f64 x_sqr = sqrtA*sqrtA;
+
+        f64 res =0x1.dfc53682725cap-1;
+        res = fma(res, x_sqr, -0x1.bec6daf74ed61p1);
+        res = fma(res, x_sqr, 0x1.8bf4dadaf548cp2);
+        res = fma(res, x_sqr, -0x1.b06f523e74f33p2);
+        res = fma(res, x_sqr, 0x1.4537ddde2d76dp2);
+        res = fma(res, x_sqr, -0x1.6067d334b4792p1);
+        res = fma(res, x_sqr, 0x1.1fb54da575b22p0);
+        res = fma(res, x_sqr, -0x1.57380bcd2890ep-2);
+        res = fma(res, x_sqr, 0x1.69b370aad086ep-4);
+        res = fma(res, x_sqr, -0x1.21438ccc95d62p-8);
+        res = fma(res, x_sqr, 0x1.b8a33b8e380efp-7);
+        res = fma(res, x_sqr, 0x1.c37061f4e5f55p-7);
+        res = fma(res, x_sqr, 0x1.1c875d6c5323dp-6);
+        res = fma(res, x_sqr, 0x1.6e88ce94d1149p-6);
+        res = fma(res, x_sqr, 0x1.f1c73443a02f5p-6);
+        res = fma(res, x_sqr, 0x1.6db6db3184756p-5);
+        res = fma(res, x_sqr, 0x1.3333333380df2p-4);
+        res = fma(res, x_sqr, 0x1.555555555531ep-3);
+        res = fma(res, x_sqr, 0x1p0);
+
+        res *= sqrtA;
+
+        if (over)
+            res = half_pi - res;
+        res *= 2;
+
+        distance = fma(res, sum_coef, distance);
+    }
+
+    return distance;
+}
 
 double haversine_distance(double x1, double y1, double x2, double y2)
 {
@@ -889,7 +1249,7 @@ double haversine_distance(double x1, double y1, double x2, double y2)
     double lat1r = deg2rad(x1);
     double lat2r = deg2rad(x2);
 
-    // Calculate the difference in latitudes and longitudes conerted to radians
+    // Calculate the difference in latitudes and longitudes converted to radians
     double dLat = deg2rad(x2 - x1);
     double dLon = deg2rad(y2 - y1);
 
@@ -900,11 +1260,20 @@ double haversine_distance(double x1, double y1, double x2, double y2)
 
     return distance;
 }
-double calculate_haversine(double* points, uint64_t count)
+double calculate_haversine(double* points, const uint64_t count)
 {
     double distance = 0;
     for(uint64_t i = 0; i < count *4; i +=4)
         distance += haversine_distance(points[i], points[i +1], points[i +2], points[i +3]);
+
+    return distance / count;
+}
+
+double calculate_our_haversine(double* points, uint64_t count)
+{
+    double distance = 0;
+    for(uint64_t i = 0; i < count *4; i +=4)
+        distance += haversine_distance_our_math(points[i], points[i +1], points[i +2], points[i +3]);
 
     return distance / count;
 }

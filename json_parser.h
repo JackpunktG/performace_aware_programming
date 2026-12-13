@@ -109,7 +109,7 @@ static Json_Token get_json_token(Json_Parser* parser)
 
             while (in_bounds(json, cursor) && json->data[cursor] != '"')
             {
-                // Skiping escaped quotation marks - \"
+                // Skipping escaped quotation marks - \"
                 if (in_bounds(json, cursor + 1) && json->data[cursor] == '\\' && json->data[cursor +1] == '"')
                     ++cursor;
                 ++cursor;
@@ -150,7 +150,7 @@ static Json_Token get_json_token(Json_Parser* parser)
             }
 
             if (in_bounds(json, cursor) && (json->data[cursor] == 'e' || json->data[cursor] == 'E'))
-                assert(0 && "ERROR - scientific notation not yet implamented\n");
+                assert(0 && "ERROR - scientific notation not yet implemented\n");
 
             token.string.data  = json->data + start_index;
             token.string.count = cursor - start_index;
@@ -160,7 +160,7 @@ static Json_Token get_json_token(Json_Parser* parser)
         case 'f':
         case 'n':
         case 't':
-            assert(0 && "ERROR - keyword not yet implamented\n");
+            assert(0 && "ERROR - keyword not yet implemented\n");
         default:
             assert(0 && "ERROR - unknown symbol when getting token\n");
         }
@@ -211,7 +211,7 @@ Json_Element* parse_json_list(Json_Parser* parser, Json_Token start_token, Json_
             }
             else if (next_token.type != end_type)
             {
-                fprintf(stderr, "WARNING - Unexpected token in JSON. Postion: %lu\n", parser->cursor);
+                fprintf(stderr, "WARNING - Unexpected token in JSON. Position: %lu\n", parser->cursor);
                 error = true;
             }
         }
@@ -229,7 +229,7 @@ Json_Element* parse_json_list(Json_Parser* parser, Json_Token start_token, Json_
             break;
         else
         {
-            fprintf(stderr, "WARNING - Unexpected token in JSON. Postion: %lu\n", parser->cursor);
+            fprintf(stderr, "WARNING - Unexpected token in JSON. Position: %lu\n", parser->cursor);
             error = true;
         }
 
@@ -238,7 +238,7 @@ Json_Element* parse_json_list(Json_Parser* parser, Json_Token start_token, Json_
             break;
         else if (comma.type != TOKEN_COMMA)
         {
-            fprintf(stderr, "WARNING - Unexpected token in JSON. Postion: %lu (Expected comma)\n", parser->cursor);
+            fprintf(stderr, "WARNING - Unexpected token in JSON. Position: %lu (Expected comma)\n", parser->cursor);
             error = true;
         }
     }
@@ -276,7 +276,7 @@ Json_Element* parse_json_element(Json_Parser* parser, String label, Json_Token t
         if (arena != NULL)
             elem = (Json_Element*)arena_alloc(arena, sizeof(Json_Element), NULL);
         else
-            elem = (Json_Element*)malloc(sizeof(Json_Element));
+            elem = (Json_Element*)REQUEST_MEMORY(sizeof(Json_Element));
 
         elem->label          = label;
         elem->value          = token.string;
@@ -298,17 +298,14 @@ static void json_free(Json_Element* json)
         json = json->next_elem;
 
         json_free(free_elem->first_sub_elem);
-        free(free_elem);
+        FREE_MEMORY(free_elem, sizeof(Json_Element));
     }
 }
 
 static void json_destroy(Json_Element* json, String* json_string)
 {
-
     json_free(json);
     string_destroy(json_string);
-
-    json = NULL;
 }
 
 typedef enum
@@ -317,21 +314,21 @@ typedef enum
     JVT_DOUBLE
 } Json_Value_Type;
 
-void* get_json_value(Json_Element* json, String label, Json_Value_Type type, Arena* arena)
-{
-    Json_Element* next = json;
-    void* result = malloc(sizeof(type) * 100);
-    while(next != NULL)
-    {
-        if (are_equal(&next->label, &label))
-        {
-            printf("SAMR)\n");
-            break;
-        }
-
-    }
-    return NULL;
-}
+// void* get_json_value(Json_Element* json, String label, Json_Value_Type type, Arena* arena)
+// {
+//     Json_Element* next = json;
+//     void* result = REQUEST_MEMORY(sizeof(type) * 100);
+//     while(next != NULL)
+//     {
+//         if (are_equal(&next->label, &label))
+//         {
+//             printf("SAMR)\n");
+//             break;
+//         }
+//
+//     }
+//     return NULL;
+// }
 
 static Json_Element* get_json_element(Json_Element* json, String label)
 {
@@ -348,7 +345,7 @@ static Json_Element* parse_json(char* json_file, String** parser_out,  Arena* ar
     Json_Parser parser = load_json(json_file, arena);
     String label = {0};
 
-    // to free the Json File String
+    // to FREE_MEMORY the Json File String
     *parser_out = parser.source;
 
 
@@ -426,7 +423,7 @@ double* get_points_from_json(Json_Element* json, uint64_t* count_out, Arena* are
     if (arena != NULL)
         points = (double*)arena_alloc(arena, sizeof(double) * count *4, NULL);
     else
-        points = (double*)malloc(sizeof(double) * count *4);
+        points = (double*)REQUEST_MEMORY(sizeof(double) * count *4);
 
     uint64_t index = 0;
     next = points_on_earth->first_sub_elem;

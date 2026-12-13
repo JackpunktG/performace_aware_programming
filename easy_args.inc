@@ -16,6 +16,9 @@ ARG(FLAG_CLUSTER, "--cluster", ARG_ABBR_NO, ARG_INFO("generate points within a g
 ARG(FLAG_NO_RESULT, "--no_result", ARG_ABBR_NO, ARG_INFO("used in combination with the generation flags to produce a JSON file without the result"))
 ARG(FLAG_CALCULATE, "--calc", 'c', ARG_INFO("calculate haversine problem from given JSON "
                                             "file\n\tusage: -c [file.json]"))
+ARG(FLAG_OUR_MATH, "--our_math", 'm', ARG_INFO("use with calc to use our self written math lib to do the haversine"))
+ARG(FLAG_MATH_TEST, "--math_test", ARG_ABBR_NO, ARG_INFO("use with calc to compares the results from math.h and our defined math functions"))
+ARG(FLAG_WASTE_TEST, "--waste", 'w', ARG_INFO("testing our haversine routine with various levels of waste removal"))
 ARG(FLAG_ARENA_MEMORY, "--arena", 'a', ARG_INFO("program used an arena memory style of memory management"))
 
 #undef ARG_ABBR_NO
