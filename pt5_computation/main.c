@@ -4,9 +4,8 @@
 #include <stdarg.h>
 #include <math.h>
 #include <x86intrin.h>
-#define CGEN_IMPLEMENTATION
-#include "cgen.h"
 #include "our_math_lib.h"
+#include "PBT_lib.h"
 
 #include "../json_parser.h"
 #include "../repetition_tester.h"
@@ -35,15 +34,17 @@ static Test_Info tests[] =
     {our_haversine, "simplified"},
     {our_haversine_reduced, "reduced"},
 
-    {our_haversine_test, "testing"}
+    {our_haversine_simd, "simd"}
 };
 
 
 i32 main(i32 argc, char* argv[])
 {
-
+    PBT_START(NULL, 0);
     test_fabs_avx();
-    return 0;
+    test_simd_flt_masking();
+    test_avx_cmp();
+    // return 0;
 
     Repetition_tester tester = repetition_tester_init(NULL, 0, 1); // TEST_PAGE_FAULTS
     u32 cpu_1, cpu_2;
