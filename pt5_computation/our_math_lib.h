@@ -536,13 +536,13 @@ static f64 our_haversine_simd(f64* points, const u64 count)
     __m256d sum_coef = _mm256_set1_pd((2.0*EARTH_RADIUS_KM) / (f64)(count));
     const u64 pair_count = count <<2;
 
-    for(u64 i = 0; i < pair_count; i +=16)
+    for(u64 i = 0; i < pair_count; i +=4)
     {
-        __m256d lat1 = {points[i], points[i+4], points[i +8], points[i+12]};
-        __m256d lon1 = {points[i +1], points[i +5], points[i+9], points[i+13]};
+        __m256d lat1 = {points[i]};//,points[i+4], points[i +8], points[i+12]};
+        __m256d lon1 = {points[i +1]};//, points[i +5], points[i+9], points[i+13]};
 
-        __m256d lat2 = {points[i +2], points[i+ 6], points[i+10], points[i+14]};
-        __m256d lon2 = {points[i +3], points[i +7], points[i+11], points[i+15]};
+        __m256d lat2 = {points[i +2]};// points[i+ 6], points[i+10], points[i+14]};
+        __m256d lon2 = {points[i +3]};// points[i +7], points[i+11], points[i+15]};
 
         __m256d RadC     = _mm256_set1_pd(0.01745329251994329577);
         __m256d HalfRadC = _mm256_set1_pd(0.01745329251994329577/2.0);
@@ -583,8 +583,8 @@ static f64 our_haversine_simd(f64* points, const u64 count)
         sum = _mm256_fmadd_pd(sum_coef, RangeR, sum);
     }
 
-    f64 res[4];
-    _mm256_maskstore_pd(res, avx_lane_mask[4], sum);
+    f64 res;
+    _mm256_maskstore_pd(&res, avx_lane_mask[1], sum);
 
-    return res[1] +res[2] +res[3] +res[0];
+    return res;
 }

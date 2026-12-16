@@ -46,9 +46,9 @@ i32 main(i32 argc, char* argv[])
     test_avx_cmp();
     // return 0;
 
-    Repetition_tester tester = repetition_tester_init(NULL, 0, 1); // TEST_PAGE_FAULTS
-    u32 cpu_1, cpu_2;
-
+    // Repetition_tester tester = repetition_tester_init(NULL, 0, 1); // TEST_PAGE_FAULTS
+    // u32 cpu_1, cpu_2;
+    //
     Arena* arena        = (Arena*)arena_init(ARENA_BLOCK_SIZE, 64);
     String* json_string = NULL;
     Json_Element* json  = parse_json("test.json", &json_string, arena);
@@ -60,21 +60,21 @@ i32 main(i32 argc, char* argv[])
     for (u32 i = 0; i < array_count(tests); ++i)
     {
         f64 result;
-        test_begin(&tester, tests[i].str);
-        while (tester.state == TESTER_TESTING)
+        // test_begin(&tester, tests[i].str);
+        // while (tester.state == TESTER_TESTING)
         {
-            const uint64_t start = get_rdtscp(&cpu_1);
+            // const uint64_t start = get_rdtscp(&cpu_1);
             result = tests[i].func(points, count);
 
-            const uint64_t end = get_rdtscp(&cpu_2);
+            // const uint64_t end = get_rdtscp(&cpu_2);
 
 
-            while_testing(&tester, end - start, count * sizeof(f64), cpu_2 == cpu_1);
+            //     while_testing(&tester, end - start, count * sizeof(f64), cpu_2 == cpu_1);
         }
 
         tests[i].result = result;
-        tests[i].time   = tester.results.min;
-        print_results(&tester);
+        // tests[i].time   = tester.results.min;
+        // print_results(&tester);
     }
 
 
