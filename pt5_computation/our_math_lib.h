@@ -39,6 +39,11 @@ const static __m256i avx_lane_mask[] =
     {-1, -1, -1, -1}  // load four
 };
 
+static inline void m256d_print(const char* str, const __m256d val)
+{
+    printf("%s: {%0.12f, %0.12f, %0.12f, %0.12f}\n", str, val[0], val[1], val[2], val[3]);
+}
+
 
 #define AVX_FABS_MASK (__m256i){0x7fffffffffffffff, 0x7fffffffffffffff,0x7fffffffffffffff, 0x7fffffffffffffff}
 void avx_fabs(f64* buffer, const u8 count)
@@ -503,6 +508,24 @@ __m256d our_sine_with_prefix_simd(__m256d a, __m256d b, __m256d c)
 
     return R;
 }
+
+__m256d our_sine_with_prefix_simd_(__m256d x)
+{
+    __m256d x2 = x*x;
+
+    __m256d R = _mm256_set1_pd(0x1.883c1c5deffbep-49);
+    R = _mm256_fmadd_pd(R, x2, _mm256_set1_pd(-0x1.ae43dc9bf8ba7p-41));
+    R = _mm256_fmadd_pd(R, x2, _mm256_set1_pd(0x1.6123ce513b09fp-33));
+    R = _mm256_fmadd_pd(R, x2, _mm256_set1_pd(-0x1.ae6454d960ac4p-26));
+    R = _mm256_fmadd_pd(R, x2, _mm256_set1_pd(0x1.71de3a52aab96p-19));
+    R = _mm256_fmadd_pd(R, x2, _mm256_set1_pd(-0x1.a01a01a014eb6p-13));
+    R = _mm256_fmadd_pd(R, x2, _mm256_set1_pd(0x1.11111111110c9p-7));
+    R = _mm256_fmadd_pd(R, x2, _mm256_set1_pd(-0x1.5555555555555p-3));
+    R = _mm256_fmadd_pd(R, x2, _mm256_set1_pd(0x1p0));
+    R *= x;
+
+    return R;
+}
 __m256d our_asin_from_squared_simd(__m256d x2)
 {
     __m256d x = _mm256_sqrt_pd(x2);
@@ -530,19 +553,25 @@ __m256d our_asin_from_squared_simd(__m256d x2)
 
     return R;
 }
+
+
+#define SHUFIMM_4x1(E0, E1, E2, E3) ((E0) | ((E1) << 1) | ((E2) << 2) | ((E3) << 3))
+#define SHUFIMM128_x2(E0, E1) ((E0) | ((E1) << 4))
+#define SHUFIMM_4x2(E0, E1, E2, E3) ((E0) | ((E1) << 2) | ((E2) << 4) | ((E3) << 6))
+
 static f64 our_haversine_simd(f64* points, const u64 count)
 {
     __m256d sum = {0};
     __m256d sum_coef = _mm256_set1_pd((2.0*EARTH_RADIUS_KM) / (f64)(count));
     const u64 pair_count = count <<2;
 
-    for(u64 i = 0; i < pair_count; i +=4)
+    for(u64 i = 0; i < pair_count; i +=16)
     {
-        __m256d lat1 = {points[i]};//,points[i+4], points[i +8], points[i+12]};
-        __m256d lon1 = {points[i +1]};//, points[i +5], points[i+9], points[i+13]};
+        __m256d lat1 = {points[i],points[i+4], points[i +8], points[i+12]};
+        __m256d lon1 = {points[i +1], points[i +5], points[i+9], points[i+13]};
 
-        __m256d lat2 = {points[i +2]};// points[i+ 6], points[i+10], points[i+14]};
-        __m256d lon2 = {points[i +3]};// points[i +7], points[i+11], points[i+15]};
+        __m256d lat2 = {points[i +2], points[i+ 6], points[i+10], points[i+14]};
+        __m256d lon2 = {points[i +3], points[i +7], points[i+11], points[i+15]};
 
         __m256d RadC     = _mm256_set1_pd(0.01745329251994329577);
         __m256d HalfRadC = _mm256_set1_pd(0.01745329251994329577/2.0);
@@ -583,8 +612,138 @@ static f64 our_haversine_simd(f64* points, const u64 count)
         sum = _mm256_fmadd_pd(sum_coef, RangeR, sum);
     }
 
-    f64 res;
-    _mm256_maskstore_pd(&res, avx_lane_mask[1], sum);
+    __m256d tmp = _mm256_permute_pd(sum, SHUFIMM_4x1(1, 0, 1, 0));
+    sum += tmp;
+    tmp = _mm256_permute4x64_pd(sum, SHUFIMM_4x2(3, 0, 0, 0));
+    sum += tmp;
 
-    return res;
+    f64 result = _mm256_cvtsd_f64(sum);
+    return result;
+
 }
+
+static f64 our_haversine_simd_2preds(f64* points, const u64 count)
+{
+    __m256d sum = {0};
+    __m256d sum_coef = _mm256_set1_pd((2.0*EARTH_RADIUS_KM) / (f64)(count));
+    const u64 pair_count = count <<2;
+
+    for(u64 i = 0; i < pair_count; i +=16)
+    {
+        __m256d lat1 = {points[i],points[i+4], points[i +8], points[i+12]};
+        __m256d lon1 = {points[i +1], points[i +5], points[i+9], points[i+13]};
+
+        __m256d lat2 = {points[i +2], points[i+ 6], points[i+10], points[i+14]};
+        __m256d lon2 = {points[i +3], points[i +7], points[i+11], points[i+15]};
+
+        __m256d RadC     = _mm256_set1_pd(0.01745329251994329577);
+        __m256d HalfRadC = _mm256_set1_pd(0.01745329251994329577/2.0);
+        __m256d HalfPi   = _mm256_set1_pd(M_PI_2);
+        __m256d Deg180   = _mm256_set1_pd(180.0);
+
+        __m256d DLat    = lat2 - lat1;
+        __m256d DLon    = _mm256_and_pd(lon2 - lon1, _mm256_castsi256_pd(AVX_FABS_MASK));
+        __m256d absLat1 = _mm256_and_pd(lat1, _mm256_castsi256_pd(AVX_FABS_MASK));
+        __m256d absLat2 = _mm256_and_pd(lat2, _mm256_castsi256_pd(AVX_FABS_MASK));
+
+        __m256d mask = _mm256_cmp_pd(DLon, Deg180, SIMD_LE);
+        // __m256d ALC3 = (DLon < Deg180) ? 0 : -M_PI;
+        __m256d ALC3 = _mm256_blendv_pd(_mm256_set1_pd(-M_PI), _mm256_setzero_pd(), mask);
+
+
+        __m256d S1 = our_sine_with_prefix_simd_(_mm256_fmadd_pd(-RadC, absLat1, HalfPi));
+        __m256d S2 = our_sine_with_prefix_simd_(_mm256_fmadd_pd(-RadC, absLat2, HalfPi));
+        __m256d S0 = our_sine_with_prefix_simd_(_mm256_mul_pd(HalfRadC, DLat));
+        __m256d S3 = our_sine_with_prefix_simd_(_mm256_fmadd_pd(HalfRadC, DLon, ALC3));
+
+        __m256d a = _mm256_fmadd_pd(S0, S0, S1*S2*S3*S3);
+
+        // b8 NeedsTransform = (a > 0.5);
+        mask = _mm256_cmp_pd(a, _mm256_set1_pd(0.5), SIMD_GT);
+        // __m256d RangeA = NeedsTransform ? (1.0 - a) : a;
+        __m256d tVal = _mm256_set1_pd(1.0) - a;
+        __m256d RangeA = _mm256_blendv_pd(a, tVal, mask);
+
+        __m256d R = our_asin_from_squared_simd(RangeA);
+
+        // __m256d RangeR = NeedsTransform ? (1.57079632679489661923 - R) : R;
+        __m256d RangeR = _mm256_blendv_pd(R, _mm256_set1_pd(1.57079632679489661923) -R, mask);
+
+        sum = _mm256_fmadd_pd(sum_coef, RangeR, sum);
+    }
+
+    __m256d tmp = _mm256_permute_pd(sum, SHUFIMM_4x1(1, 0, 1, 0));
+    sum += tmp;
+
+    tmp = _mm256_permute4x64_pd(sum, SHUFIMM_4x2(3, 0, 0, 0));
+    sum += tmp;
+
+    f64 result = _mm256_cvtsd_f64(sum);
+    return result;
+
+}
+
+static f64 our_haversine_simd_gather(f64* points, const u64 count)
+{
+    __m256d sum = {0};
+    __m256d sum_coef = _mm256_set1_pd((2.0*EARTH_RADIUS_KM) / (f64)(count));
+    const u64 pair_count = count <<2;
+
+    __m256i idx = _mm256_setr_epi64x(0, 4, 8, 12);
+
+    for(u64 i = 0; i < pair_count; i +=16, points +=16)
+    {
+
+        __m256d lat1 = _mm256_i64gather_pd(points, idx, 8);
+        __m256d lon1 = _mm256_i64gather_pd(points +1, idx, 8);
+
+        __m256d lat2 = _mm256_i64gather_pd(points +2, idx, 8);
+        __m256d lon2 = _mm256_i64gather_pd(points +3, idx, 8);
+
+        __m256d RadC     = _mm256_set1_pd(0.01745329251994329577);
+        __m256d HalfRadC = _mm256_set1_pd(0.01745329251994329577/2.0);
+        __m256d HalfPi   = _mm256_set1_pd(M_PI_2);
+        __m256d Deg180   = _mm256_set1_pd(180.0);
+
+        __m256d DLat    = lat2 - lat1;
+        __m256d DLon    = _mm256_and_pd(lon2 - lon1, _mm256_castsi256_pd(AVX_FABS_MASK));
+        __m256d absLat1 = _mm256_and_pd(lat1, _mm256_castsi256_pd(AVX_FABS_MASK));
+        __m256d absLat2 = _mm256_and_pd(lat2, _mm256_castsi256_pd(AVX_FABS_MASK));
+
+        __m256d mask = _mm256_cmp_pd(DLon, Deg180, SIMD_LE);
+        // __m256d ALC3 = (DLon < Deg180) ? 0 : -M_PI;
+        __m256d ALC3 = _mm256_blendv_pd(_mm256_set1_pd(-M_PI), _mm256_setzero_pd(), mask);
+
+
+        __m256d S1 = our_sine_with_prefix_simd_(_mm256_fmadd_pd(-RadC, absLat1, HalfPi));
+        __m256d S2 = our_sine_with_prefix_simd_(_mm256_fmadd_pd(-RadC, absLat2, HalfPi));
+        __m256d S0 = our_sine_with_prefix_simd_(_mm256_mul_pd(HalfRadC, DLat));
+        __m256d S3 = our_sine_with_prefix_simd_(_mm256_fmadd_pd(HalfRadC, DLon, ALC3));
+
+        __m256d a = _mm256_fmadd_pd(S0, S0, S1*S2*S3*S3);
+
+        // b8 NeedsTransform = (a > 0.5);
+        mask = _mm256_cmp_pd(a, _mm256_set1_pd(0.5), SIMD_GT);
+        // __m256d RangeA = NeedsTransform ? (1.0 - a) : a;
+        __m256d tVal = _mm256_set1_pd(1.0) - a;
+        __m256d RangeA = _mm256_blendv_pd(a, tVal, mask);
+
+        __m256d R = our_asin_from_squared_simd(RangeA);
+
+        // __m256d RangeR = NeedsTransform ? (1.57079632679489661923 - R) : R;
+        __m256d RangeR = _mm256_blendv_pd(R, _mm256_set1_pd(1.57079632679489661923) -R, mask);
+
+        sum = _mm256_fmadd_pd(sum_coef, RangeR, sum);
+    }
+
+    __m256d tmp = _mm256_permute_pd(sum, SHUFIMM_4x1(1, 0, 1, 0));
+    sum += tmp;
+
+    tmp = _mm256_permute4x64_pd(sum, SHUFIMM_4x2(3, 0, 0, 0));
+    sum += tmp;
+
+    f64 result = _mm256_cvtsd_f64(sum);
+    return result;
+
+}
+
